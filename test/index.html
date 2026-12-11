@@ -494,12 +494,39 @@ if (club) {
   // Mitteilung kein Fenster (Fehlersuche: 0 von 0 Fenstern), die App erfährt also nichts. Deshalb sieht die offene App selbst alle drei
   // Sekunden nach, welche Mitteilungen angezeigt werden (getNotifications, nur am Gerät, ohne Server). Ist eine neue
   // dazugekommen, fragt die Clubseite gleich. Der erste Blick merkt nur den Bestand.
+  // Gelesenes aus der Mitteilungszentrale (seit 11. Dezember 2026): Die Clubseite meldet mit der Zahl die tags der
+  // Mitteilungen, deren Bereich nichts Ungelesenes mehr hat, auch wenn auf einem anderen Gerät desselben Mitglieds gelesen
+  // wurde („gelesen“; ein tag mit „-“ am Ende gilt als Anfang), und wann die Abfrage begann, aus der die Zahlen stammen
+  // („seit“). Geschlossen wird nur, was diese Seite schon vor jenem Zeitpunkt angezeigt sah; eine Mitteilung, die erst
+  // während der Abfrage ankam, bleibt. So räumt das iPhone beim Öffnen auf, was am iPad schon gelesen ist. Maßgeblich ist
+  // die Ankunftszeit, die der Service Worker seit demselben Tag in die Mitteilung schreibt (data.zeit); ältere Mitteilungen
+  // ohne sie gelten ab dem ersten Blick dieser Seite.
+  const ersteSicht = new Map();
+  const sichtSchluessel = n => [n.tag, n.title, n.body].join('|');
+  const angezeigtAb = n => Math.min(ersteSicht.get(sichtSchluessel(n)),
+                                    n.data && Number.isFinite(n.data.zeit) ? n.data.zeit : Infinity);
+  const sichtMerken = liste => {
+    const jetzt = Date.now();
+    liste.forEach(n => { const k = sichtSchluessel(n); if (!ersteSicht.has(k)) ersteSicht.set(k, jetzt); });
+  };
+  const gelesenSchliessen = (tags, seit) => {
+    if (!('serviceWorker' in navigator) || !Array.isArray(tags) || !tags.length || tags.length > 200) return;
+    if (!Number.isFinite(seit) || seit <= 0) return;
+    const muster = tags.filter(t => typeof t === 'string' && /^[\w-]{1,80}$/.test(t));
+    const passt = tag => muster.some(t => (t.endsWith('-') ? tag.startsWith(t) : tag === t));
+    navigator.serviceWorker.getRegistration().then(reg => (reg && reg.getNotifications ? reg.getNotifications() : null)).then(liste => {
+      if (!liste) return;
+      sichtMerken(liste);
+      liste.forEach(n => { if (n.tag && passt(n.tag) && angezeigtAb(n) < seit) n.close(); });
+    }).catch(() => {});
+  };
   if ('serviceWorker' in navigator) {
     let gesehen = null;
     const listePruefen = () => {
       if (document.visibilityState !== 'visible') return;
       navigator.serviceWorker.getRegistration().then(reg => (reg && reg.getNotifications ? reg.getNotifications() : null)).then(liste => {
         if (!liste) return;
+        sichtMerken(liste);
         const jetzt = new Set(liste.map(n => [n.tag, n.title, n.body].join('|')));
         const neu = gesehen !== null && Array.from(jetzt).some(k => !gesehen.has(k));
         gesehen = jetzt;
@@ -527,6 +554,7 @@ if (club) {
       speichern(String(d.offen), ZAEHLER);
       zahlSetzen();
       if (d.offen) zahlFragen();
+      gelesenSchliessen(d.gelesen, d.seit);
     }
     else if (d.c41 === 'mitteilungen') { frager = { w: e.source, o: e.origin }; zustandMelden(); }
     // Der Knopf in der Chat-Übersicht holt den Balken zurück, auch nach „Nein danke“.

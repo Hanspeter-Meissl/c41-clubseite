@@ -16,7 +16,10 @@ self.addEventListener('push', e => {
   // „leise“ (etwa der fünfte Glückwunsch) ersetzt die vorige ohne Ton.
   if (inhalt.tag) { art.tag = inhalt.tag; art.renotify = inhalt.leise !== '1'; }
   // „ziel“ (seit 20. November 2026): wohin ein Tippen führt, etwa „club:17“; bleibt bei der Mitteilung bis zum Tippen.
-  if (inhalt.ziel) art.data = { ziel: String(inhalt.ziel) };
+  // „zeit“ (seit 11. Dezember 2026): wann die Mitteilung ankam, für das Schließen schon gelesener Mitteilungen in der
+  // Einstiegsseite (gelesenSchliessen); am iPhone sieht die App sie sonst erst nach dem Öffnen.
+  art.data = { zeit: Date.now() };
+  if (inhalt.ziel) art.data.ziel = String(inhalt.ziel);
   // iOS entzieht die Erlaubnis, wenn auf eine Mitteilung hin nichts angezeigt wird; deshalb immer anzeigen.
   // Neue Mitteilung bei offener App (seit 20. November 2026): Die App erfährt sofort davon und holt das Neue; sonst kam
   // die Zahl am Chat-Symbol erst mit der nächsten Abfrage. Zwei Wege: an jedes Fenster dieses Bereichs und über einen
