@@ -58,6 +58,8 @@ self.addEventListener('notificationclick', e => {
     if (offen) {
       return Promise.resolve(offen.focus()).catch(() => offen).then(c => { if (ziel) (c || offen).postMessage({ c41: 'ziel', ziel: ziel }); });
     }
-    return self.clients.openWindow(self.registration.scope + (ziel ? '#&teil=chat&ziel=' + encodeURIComponent(ziel) : chat ? '#&teil=chat' : ''));
+    // „kassa“ (seit 15. Dezember 2026): die Erinnerung an den Kassier öffnet den Reiter „Verwaltung“ mit der Kassa.
+    const teil = ziel === 'kassa' ? 'verwaltung' : 'chat';
+    return self.clients.openWindow(self.registration.scope + (ziel ? '#&teil=' + teil + '&ziel=' + encodeURIComponent(ziel) : chat ? '#&teil=chat' : ''));
   }));
 });
