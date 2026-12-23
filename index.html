@@ -51,6 +51,19 @@
   .laden .text { font-weight: 600; color: #154381; }
   .laden .zusatz { max-width: 300px; font-size: 14px; color: #595959; }
   .laden [hidden] { display: none; }
+  /* Startbild zu den Festtagen: Himmel ab der Clubfarbe, unten das Bild aus dem Kopf der App, der Inhalt darüber. */
+  .laden.fest { justify-content: flex-start; padding-top: max(15vh, 40px); background: linear-gradient(#154381, #4A77B0); overflow: hidden; }
+  .laden.nacht { background: linear-gradient(#154381, #0A1D42 38%, #1D3C74); }
+  .laden .fest-land { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 250px; border-radius: 0; z-index: -1; }
+  .laden .gruss { font-size: 24px; font-weight: 700; color: #fff; }
+  .laden.fest .club { color: #E8C190; }
+  .laden.fest .text { color: #fff; }
+  .laden.fest .zusatz { color: #E9EFF7; }
+  .laden.fest i { position: absolute; top: -8px; z-index: -1; border-radius: 50%; background: #fff; animation: fallen linear infinite; }
+  @keyframes fallen { to { transform: translate(20px, 105vh); } }
+  @media (prefers-reduced-motion: reduce) { .laden.fest i { animation: none; top: var(--ruhe); } }
+  /* Handy im Querformat: kein Platz für die Landschaft unter dem Text. */
+  @media (max-height: 560px) { .laden.fest { padding-top: 14px; gap: 8px; } .laden.fest img { width: 56px; height: 56px; border-radius: 13px; } .laden.fest .fest-land { display: none; } }
   .laden button {
     font: inherit; font-weight: 600; border: 0; border-radius: 22px; padding: 8px 22px; min-height: 44px;
     background: #D19B5D; color: #1d1d1f; cursor: pointer;
@@ -91,6 +104,12 @@ const HERKUNFT = /^https:\/\/[\w-]+\.googleusercontent\.com$/;
 // Zahl der offenen Anmeldungen für das App-Symbol und der Merker, dass das Mitglied die Zahl nicht will.
 const ZAEHLER = 'c41-offen';
 const ZAEHLER_NEIN = 'c41-zaehler-nein';
+// Startbild zu den Festtagen (seit 23. Dezember 2026): nach dem Datum in Wien, dieselben Tage wie in Festtage.gs. Die
+// Clubseite meldet nach dem Laden die Einstellung aus „Club einrichten“, sie gilt hier ab dem nächsten Start.
+const FESTTAGE = 'c41-festtage';
+const FEST_GRUSS = { weihnachten: 'Frohe Weihnachten!', silvester: 'Guten Rutsch!', neujahr: 'Prosit Neujahr!' };
+const festArt = (wahl, tag) => (wahl === 'aus' ? '' : FEST_GRUSS[wahl] ? wahl
+  : tag >= '12-08' && tag <= '12-30' ? 'weihnachten' : tag === '12-31' ? 'silvester' : tag <= '01-06' ? 'neujahr' : '');
 // Mitteilungen (Ausbau um Chat, Fotos und Geburtstage, noch nicht bereitgestellt): Das Gerät meldet sich bei
 // Firebase an. Die Kennung geht wie der Geräteschlüssel als „&push=“ an die Clubseite, die damit neue Nachrichten,
 // Ankündigungen und Geburtstage meldet. Firebase wird erst geladen, wenn das Gerät eingeloggt ist und Mitteilungen
@@ -188,10 +207,17 @@ if (club) {
 if (club) {
   // Google rechnet die Seite erst fertig (Zahlen aller Vorhaben, Termine, Rundschreiben) und liefert sie dann
   // auf einmal. Bis dahin bliebe der Rahmen weiß, deshalb steht so lange die Ladeanzeige darüber.
-  document.body.insertAdjacentHTML('beforeend', `<div class="laden" role="status" aria-live="polite">
+  let fest = '';
+  try { fest = festArt(gespeichert(FESTTAGE), new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' }).slice(5)); } catch (e) {}
+  const schnee = fest !== 'weihnachten' ? '' : Array.from({ length: 24 }, (_, i) => {
+    const g = 3 + i * 7 % 4;
+    return `<i style="left:${(i * 37 + 9) % 98}%;--ruhe:${(i * 53 + 11) % 70}%;width:${g}px;height:${g}px;opacity:${.5 + i % 4 * .12};animation-duration:${9 + i * 5 % 9}s;animation-delay:-${i * 3.7 % 18}s"></i>`;
+  }).join('');
+  const festTeil = fest ? `<img class="fest-land" src="bilder/festtag-${fest}.svg" alt="">${schnee}` : '';
+  document.body.insertAdjacentHTML('beforeend', `<div class="laden${fest ? ' fest' : ''}${fest && fest !== 'weihnachten' ? ' nacht' : ''}" role="status" aria-live="polite">${festTeil}
 <img src="bilder/symbol-192.png" alt="">
 <div class="club">Club 41 Grieskirchen</div>
-<div class="rad" aria-hidden="true"></div>
+${fest ? `<div class="gruss">${FEST_GRUSS[fest]}</div>` : ''}<div class="rad" aria-hidden="true"></div>
 <div class="text">Übersicht wird geladen</div>
 <div class="zusatz" hidden>Die aktuellen Zahlen werden bei den Anmeldungen abgefragt. Das dauert einige Sekunden.</div>
 <div class="zusatz" hidden>Das dauert länger als üblich.</div>
@@ -558,6 +584,7 @@ if (club) {
     // Der Knopf in der Chat-Übersicht holt den Balken zurück, auch nach „Nein danke“.
     else if (d.c41 === 'mitteilungenFragen') { vergessen(ZAEHLER_NEIN); zahlFragen(); }
     else if (d.c41 === 'messpunkt') messen(d.was);
+    else if (d.c41 === 'festtage' && /^[a-z]{0,20}$/.test(d.wahl)) { if (d.wahl) speichern(d.wahl, FESTTAGE); else vergessen(FESTTAGE); }
     else if (d.c41 === 'messwerte') {
       let liste = [];
       try { liste = JSON.parse(gespeichert(MESSUNG) || '[]'); } catch (err) { liste = []; }
